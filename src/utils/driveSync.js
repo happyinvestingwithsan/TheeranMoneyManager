@@ -1,6 +1,7 @@
 export const DEFAULT_GOOGLE_CLIENT_ID =
   '201448966043-co00g7pjn44bbcoh0rkp358dvno18tct.apps.googleusercontent.com';
 
+const DRIVE_FOLDER_NAME = 'KidsMoneyManager';
 const DRIVE_FILE_NAME = 'theeran-money-garden.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -40,10 +41,48 @@ export function connectGoogleDrive(clientId) {
   });
 }
 
-async function findDriveFileId(accessToken) {
-  const query = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
+async function findOrCreateFolder(accessToken) {
+  const query = encodeURIComponent(
+    `name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+  );
   const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,modifiedTime)&spaces=drive`,
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)&spaces=drive`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Drive folder search failed (${res.status})`);
+  }
+  const data = await res.json();
+  if (data.files?.[0]?.id) {
+    return data.files[0].id;
+  }
+
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: DRIVE_FOLDER_NAME,
+      mimeType: 'application/vnd.google-apps.folder',
+    }),
+  });
+  if (!createRes.ok) {
+    throw new Error(`Drive folder creation failed (${createRes.status})`);
+  }
+  const created = await createRes.json();
+  return created.id;
+}
+
+async function findDriveFileId(accessToken, folderId) {
+  const inFolderQuery = encodeURIComponent(
+    `name='${DRIVE_FILE_NAME}' and '${folderId}' in parents and trashed=false`
+  );
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${inFolderQuery}&fields=files(id,name,modifiedTime)&spaces=drive`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
     }
@@ -59,7 +98,8 @@ export async function loadFromGoogleDrive(accessToken) {
   const token = accessToken || cachedToken;
   if (!token) throw new Error('Not signed in to Google Drive');
 
-  const fileId = await findDriveFileId(token);
+  const folderId = await findOrCreateFolder(token);
+  const fileId = await findDriveFileId(token, folderId);
   if (!fileId) return null;
 
   const res = await fetch(
@@ -78,7 +118,8 @@ export async function saveToGoogleDrive(payload, accessToken) {
   const token = accessToken || cachedToken;
   if (!token) throw new Error('Not signed in to Google Drive');
 
-  const fileId = await findDriveFileId(token);
+  const folderId = await findOrCreateFolder(token);
+  const fileId = await findDriveFileId(token, folderId);
   const jsonBody = JSON.stringify(payload, null, 2);
 
   if (fileId) {
@@ -94,13 +135,15 @@ export async function saveToGoogleDrive(payload, accessToken) {
       }
     );
     if (!res.ok) throw new Error(`Drive update failed (${res.status})`);
-    return await res.json();
+    const updated = await res.json();
+    return { ...updated, syncedAt: new Date().toISOString() };
   }
 
   const boundary = '-------theeran_garden_boundary';
   const metadata = JSON.stringify({
     name: DRIVE_FILE_NAME,
     mimeType: 'application/json',
+    parents: [folderId],
   });
   const multipartBody =
     `--${boundary}\r\n` +
@@ -123,5 +166,6 @@ export async function saveToGoogleDrive(payload, accessToken) {
     }
   );
   if (!res.ok) throw new Error(`Drive create failed (${res.status})`);
-  return await res.json();
+  const created = await res.json();
+  return { ...created, syncedAt: new Date().toISOString() };
 }

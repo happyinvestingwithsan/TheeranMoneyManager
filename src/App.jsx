@@ -22,6 +22,7 @@ import {
 const STORAGE_KEY = 'theeran_money_garden_v1';
 const CLIENT_ID_KEY = 'theeran_google_client_id';
 const TUTORIAL_DONE_KEY = 'theeran_tutorial_done_v1';
+const LAST_SYNCED_KEY = 'theeran_last_synced_at';
 const FLOWER_EMOJIS = ['🌸', '🌻', '🌺', '🌷', '💐', '🪷', '🌼'];
 
 const INITIAL_DATA = {
@@ -73,6 +74,14 @@ export default function App() {
   );
   const [driveToken, setDriveToken] = useState(null);
   const [driveStatus, setDriveStatus] = useState('');
+  const [lastSyncedAt, setLastSyncedAt] = useState(
+    () => localStorage.getItem(LAST_SYNCED_KEY) || ''
+  );
+
+  const recordSyncTime = (isoTime = new Date().toISOString()) => {
+    setLastSyncedAt(isoTime);
+    localStorage.setItem(LAST_SYNCED_KEY, isoTime);
+  };
 
   useEffect(() => {
     sound.setMuted(muted);
@@ -82,7 +91,10 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     if (driveToken && data.updatedAt > 0) {
       saveToGoogleDrive(data, driveToken)
-        .then(() => setDriveStatus('✅ Synced to Google Drive just now'))
+        .then((res) => {
+          recordSyncTime(res?.syncedAt);
+          setDriveStatus('✅ Synced to KidsMoneyManager in Google Drive');
+        })
         .catch((err) => setDriveStatus(`⚠️ Sync issue: ${err.message}`));
     }
   }, [data, driveToken]);
@@ -261,10 +273,12 @@ export default function App() {
       const remote = await loadFromGoogleDrive(token);
       if (remote && (remote.updatedAt || 0) > (data.updatedAt || 0)) {
         setData({ ...INITIAL_DATA, ...remote });
-        setDriveStatus('✅ Loaded latest garden from Google Drive!');
+        recordSyncTime();
+        setDriveStatus('✅ Loaded latest garden from KidsMoneyManager!');
       } else {
-        await saveToGoogleDrive(data, token);
-        setDriveStatus('✅ Connected & saved to Google Drive!');
+        const res = await saveToGoogleDrive(data, token);
+        recordSyncTime(res?.syncedAt);
+        setDriveStatus('✅ Connected & saved to KidsMoneyManager!');
       }
       sound.playCoin();
     } catch (err) {
@@ -276,8 +290,9 @@ export default function App() {
     if (!driveToken) return handleConnectDrive();
     try {
       setDriveStatus('⏳ Syncing...');
-      await saveToGoogleDrive(data, driveToken);
-      setDriveStatus('✅ Synced to Google Drive!');
+      const res = await saveToGoogleDrive(data, driveToken);
+      recordSyncTime(res?.syncedAt);
+      setDriveStatus('✅ Synced to KidsMoneyManager!');
       sound.playTap();
     } catch (err) {
       setDriveStatus(`❌ ${err.message}`);
@@ -511,6 +526,7 @@ export default function App() {
           onClose={() => setModal(null)}
           driveConnected={Boolean(driveToken)}
           driveStatus={driveStatus}
+          lastSyncedAt={lastSyncedAt}
           clientId={clientId}
           onSaveClientId={(id) => {
             setClientId(id);

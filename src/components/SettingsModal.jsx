@@ -5,6 +5,7 @@ export function SettingsModal({
   onClose,
   driveConnected,
   driveStatus,
+  lastSyncedAt,
   clientId,
   onSaveClientId,
   onConnectDrive,
@@ -42,8 +43,14 @@ export function SettingsModal({
         <div style={{ background: '#f0fdf4', border: '2px solid #bbf7d0', borderRadius: 18, padding: 14, marginBottom: 14 }}>
           <h3 style={{ margin: '0 0 6px', fontSize: '1.05rem' }}>☁️ Google Drive Sync</h3>
           <p style={{ margin: '0 0 10px', fontSize: '0.86rem', color: '#334155', fontWeight: 700 }}>
-            Sign in with Google to save <code>theeran-money-garden.json</code> in Google Drive so laptop & mobile stay in sync!
+            Sign in with Google to save <code>KidsMoneyManager/theeran-money-garden.json</code> in Google Drive so laptop &amp; mobile stay in sync!
           </p>
+
+          {lastSyncedAt && (
+            <p style={{ margin: '0 0 10px', fontSize: '0.82rem', fontWeight: 800, color: '#0369a1' }}>
+              🕒 Last synced: {new Date(lastSyncedAt).toLocaleString()}
+            </p>
+          )}
 
           <div style={{ display: 'flex', gap: 8 }}>
             {!driveConnected ? (
