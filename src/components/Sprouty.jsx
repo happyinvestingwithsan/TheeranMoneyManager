@@ -17,7 +17,7 @@ export function Sprouty({ mood = 'idle', message, onPoke }) {
   }[mood] || '🌱 Sprouty';
 
   return (
-    <div className="sprouty-stage">
+    <div className="sprouty-stage" data-tour="sprouty">
       <div
         className={`sprouty-avatar-wrap ${animClass}`}
         onClick={onPoke}

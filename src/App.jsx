@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Volume2, VolumeX, Cloud, Settings, Plus } from 'lucide-react';
+import { Volume2, VolumeX, Cloud, Settings, Plus, HelpCircle } from 'lucide-react';
 import { Sprouty } from './components/Sprouty';
+import { TutorialTour } from './components/TutorialTour';
 import {
   EarnModal,
   SpendModal,
@@ -20,6 +21,7 @@ import {
 
 const STORAGE_KEY = 'theeran_money_garden_v1';
 const CLIENT_ID_KEY = 'theeran_google_client_id';
+const TUTORIAL_DONE_KEY = 'theeran_tutorial_done_v1';
 const FLOWER_EMOJIS = ['🌸', '🌻', '🌺', '🌷', '💐', '🪷', '🌼'];
 
 const INITIAL_DATA = {
@@ -60,6 +62,7 @@ export default function App() {
   const [data, setData] = useState(loadInitialState);
   const [muted, setMuted] = useState(false);
   const [modal, setModal] = useState(null); // 'earn' | 'spend' | 'save' | 'give' | 'goal' | 'settings'
+  const [showTour, setShowTour] = useState(() => !localStorage.getItem(TUTORIAL_DONE_KEY));
   const [mood, setMood] = useState('idle');
   const [sproutyMsg, setSproutyMsg] = useState(
     'Welcome back, Theeran! Ready to earn, save, spend smart, and plant kindness seeds?'
@@ -298,6 +301,15 @@ export default function App() {
         <div className="top-actions">
           <button
             className="icon-pill"
+            onClick={() => { sound.playTap(); setShowTour(true); }}
+            title="Start Sprouty's Guided Tour"
+          >
+            <HelpCircle size={18} />
+            <span>Tour</span>
+          </button>
+
+          <button
+            className="icon-pill"
             onClick={() => setMuted((m) => !m)}
             title={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
@@ -329,26 +341,26 @@ export default function App() {
 
       {/* Big Tactile Action Buttons */}
       <div className="action-grid">
-        <button className="big-action-btn btn-earn" onClick={() => { sound.playTap(); setModal('earn'); }}>
+        <button data-tour="earn-btn" className="big-action-btn btn-earn" onClick={() => { sound.playTap(); setModal('earn'); }}>
           <span className="btn-emoji">🪙</span>
           <span>Earn</span>
         </button>
-        <button className="big-action-btn btn-spend" onClick={() => { sound.playTap(); setModal('spend'); }}>
+        <button data-tour="spend-btn" className="big-action-btn btn-spend" onClick={() => { sound.playTap(); setModal('spend'); }}>
           <span className="btn-emoji">🛍️</span>
           <span>Spend</span>
         </button>
-        <button className="big-action-btn btn-save" onClick={() => { sound.playTap(); setModal('save'); }}>
+        <button data-tour="save-btn" className="big-action-btn btn-save" onClick={() => { sound.playTap(); setModal('save'); }}>
           <span className="btn-emoji">🌳</span>
           <span>Save</span>
         </button>
-        <button className="big-action-btn btn-give" onClick={() => { sound.playTap(); setModal('give'); }}>
+        <button data-tour="give-btn" className="big-action-btn btn-give" onClick={() => { sound.playTap(); setModal('give'); }}>
           <span className="btn-emoji">🌸</span>
           <span>Give Seeds</span>
         </button>
       </div>
 
       {/* 3 Money Jars */}
-      <section className="jars-grid">
+      <section className="jars-grid" data-tour="jars">
         <div className="jar-card jar-spend">
           <div className="jar-header">
             <span className="jar-title">👛 Spend Wallet</span>
@@ -529,6 +541,14 @@ export default function App() {
           }}
         />
       )}
+      <TutorialTour
+        isOpen={showTour}
+        muted={muted}
+        onClose={() => {
+          localStorage.setItem(TUTORIAL_DONE_KEY, '1');
+          setShowTour(false);
+        }}
+      />
     </div>
   );
 }
