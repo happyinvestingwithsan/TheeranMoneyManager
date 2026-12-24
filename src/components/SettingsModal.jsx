@@ -14,6 +14,7 @@ export function SettingsModal({
   onResetAll,
 }) {
   const [draftId, setDraftId] = useState(clientId || DEFAULT_GOOGLE_CLIENT_ID);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const handleFileImport = (e) => {
     const file = e.target.files?.[0];
@@ -43,20 +44,6 @@ export function SettingsModal({
           <p style={{ margin: '0 0 10px', fontSize: '0.86rem', color: '#334155', fontWeight: 700 }}>
             Sign in with Google to save <code>theeran-money-garden.json</code> in Google Drive so laptop & mobile stay in sync!
           </p>
-
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: 4, color: '#475569' }}>
-            Google OAuth Client ID
-          </label>
-          <input
-            type="text"
-            className="text-input"
-            style={{ fontSize: '0.82rem', marginBottom: 8 }}
-            value={draftId}
-            onChange={(e) => {
-              setDraftId(e.target.value);
-              onSaveClientId(e.target.value);
-            }}
-          />
 
           <div style={{ display: 'flex', gap: 8 }}>
             {!driveConnected ? (
@@ -104,14 +91,53 @@ export function SettingsModal({
           </label>
         </div>
 
-        <button
-          type="button"
-          className="small-btn"
-          style={{ width: '100%', padding: 10, background: '#ffe4e6', color: '#be123c' }}
-          onClick={onResetAll}
-        >
-          🗑️ Reset Garden Data (Start Fresh)
-        </button>
+        <div style={{ borderTop: '2px dashed #e2e8f0', paddingTop: 10 }}>
+          <button
+            type="button"
+            className="small-btn"
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              background: '#f1f5f9',
+              color: '#475569',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            aria-expanded={showAdvanced}
+          >
+            <span>🔒 Advanced (Parent)</span>
+            <span>{showAdvanced ? '▲' : '▼'}</span>
+          </button>
+
+          {showAdvanced && (
+            <div style={{ marginTop: 10, padding: 12, background: '#f8fafc', border: '2px solid #e2e8f0', borderRadius: 14 }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: 4, color: '#475569' }}>
+                Google OAuth Client ID
+              </label>
+              <input
+                type="text"
+                className="text-input"
+                style={{ fontSize: '0.82rem', marginBottom: 10 }}
+                value={draftId}
+                onChange={(e) => {
+                  setDraftId(e.target.value);
+                  onSaveClientId(e.target.value);
+                }}
+              />
+
+              <button
+                type="button"
+                className="small-btn"
+                style={{ width: '100%', padding: 10, background: '#ffe4e6', color: '#be123c' }}
+                onClick={onResetAll}
+              >
+                🗑️ Reset Garden Data (Start Fresh)
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
