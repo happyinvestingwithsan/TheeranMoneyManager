@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Volume2, VolumeX, Cloud, Settings, Plus, HelpCircle } from 'lucide-react';
 import { Sprouty } from './components/Sprouty';
@@ -77,6 +77,7 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState(
     () => localStorage.getItem(LAST_SYNCED_KEY) || ''
   );
+  const lastAutoSavedAtRef = useRef(0);
 
   const recordSyncTime = (isoTime = new Date().toISOString()) => {
     setLastSyncedAt(isoTime);
@@ -89,7 +90,8 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    if (driveToken && data.updatedAt > 0) {
+    if (driveToken && data.updatedAt > 0 && data.updatedAt !== lastAutoSavedAtRef.current) {
+      lastAutoSavedAtRef.current = data.updatedAt;
       saveToGoogleDrive(data, driveToken)
         .then((res) => {
           recordSyncTime(res?.syncedAt);
@@ -268,18 +270,20 @@ export default function App() {
     try {
       setDriveStatus('⏳ Opening Google Sign-In...');
       const token = await connectGoogleDrive(clientId);
-      setDriveToken(token);
-      setDriveStatus('⏳ Checking Google Drive for saved garden...');
+      setDriveStatus('⏳ Checking KidsMoneyManager in Google Drive...');
       const remote = await loadFromGoogleDrive(token);
       if (remote && (remote.updatedAt || 0) > (data.updatedAt || 0)) {
+        lastAutoSavedAtRef.current = remote.updatedAt || 0;
         setData({ ...INITIAL_DATA, ...remote });
         recordSyncTime();
         setDriveStatus('✅ Loaded latest garden from KidsMoneyManager!');
       } else {
+        lastAutoSavedAtRef.current = data.updatedAt || 0;
         const res = await saveToGoogleDrive(data, token);
         recordSyncTime(res?.syncedAt);
         setDriveStatus('✅ Connected & saved to KidsMoneyManager!');
       }
+      setDriveToken(token);
       sound.playCoin();
     } catch (err) {
       setDriveStatus(`❌ ${err.message}`);

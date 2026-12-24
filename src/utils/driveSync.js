@@ -7,6 +7,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 let tokenClient = null;
 let cachedToken = null;
+let saveQueue = Promise.resolve();
 
 export function isGoogleScriptReady() {
   return Boolean(window.google?.accounts?.oauth2);
@@ -82,7 +83,7 @@ async function findDriveFileId(accessToken, folderId) {
     `name='${DRIVE_FILE_NAME}' and '${folderId}' in parents and trashed=false`
   );
   const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${inFolderQuery}&fields=files(id,name,modifiedTime)&spaces=drive`,
+    `https://www.googleapis.com/drive/v3/files?q=${inFolderQuery}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&spaces=drive`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
     }
@@ -91,7 +92,36 @@ async function findDriveFileId(accessToken, folderId) {
     throw new Error(`Drive search failed (${res.status})`);
   }
   const data = await res.json();
-  return data.files?.[0]?.id || null;
+  if (data.files?.[0]?.id) {
+    return data.files[0].id;
+  }
+
+  // Fallback: migrate legacy root file into KidsMoneyManager folder if present
+  const rootQuery = encodeURIComponent(
+    `name='${DRIVE_FILE_NAME}' and 'root' in parents and trashed=false`
+  );
+  const rootRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${rootQuery}&fields=files(id,parents)&spaces=drive`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (rootRes.ok) {
+    const rootData = await rootRes.json();
+    const legacyFile = rootData.files?.[0];
+    if (legacyFile?.id) {
+      await fetch(
+        `https://www.googleapis.com/drive/v3/files/${legacyFile.id}?addParents=${folderId}&removeParents=root`,
+        {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
+      return legacyFile.id;
+    }
+  }
+
+  return null;
 }
 
 export async function loadFromGoogleDrive(accessToken) {
@@ -114,10 +144,7 @@ export async function loadFromGoogleDrive(accessToken) {
   return await res.json();
 }
 
-export async function saveToGoogleDrive(payload, accessToken) {
-  const token = accessToken || cachedToken;
-  if (!token) throw new Error('Not signed in to Google Drive');
-
+async function performSaveToDrive(payload, token) {
   const folderId = await findOrCreateFolder(token);
   const fileId = await findDriveFileId(token, folderId);
   const jsonBody = JSON.stringify(payload, null, 2);
@@ -168,4 +195,14 @@ export async function saveToGoogleDrive(payload, accessToken) {
   if (!res.ok) throw new Error(`Drive create failed (${res.status})`);
   const created = await res.json();
   return { ...created, syncedAt: new Date().toISOString() };
+}
+
+export function saveToGoogleDrive(payload, accessToken) {
+  const token = accessToken || cachedToken;
+  if (!token) return Promise.reject(new Error('Not signed in to Google Drive'));
+
+  // Serialize saves so concurrent triggers never create duplicate files
+  const next = saveQueue.then(() => performSaveToDrive(payload, token));
+  saveQueue = next.catch(() => {});
+  return next;
 }
